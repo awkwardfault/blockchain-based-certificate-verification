@@ -1,0 +1,7 @@
+# Disable script execution in this directory — uploaded files are served as static assets only.
+<FilesMatch "\.(php|php3|php4|php5|phtml|pl|py|cgi|sh)$">
+    Order allow,deny
+    Deny from all
+</FilesMatch>
+
+Options -Indexes
