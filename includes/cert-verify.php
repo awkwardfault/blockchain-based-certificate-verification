@@ -18,6 +18,7 @@
 require_once __DIR__ . '/cert-hash.php';
 require_once __DIR__ . '/cert-string.php';
 require_once __DIR__ . '/blockchain-chain.php';
+require_once __DIR__ . '/verifier-client.php';
 
 /**
  * @param string     $s     the certificate string
@@ -31,6 +32,7 @@ require_once __DIR__ . '/blockchain-chain.php';
  *   'dataMatches' => ?bool    true if the string hashes to what the chain registered; null if unknown
  *   'chain'       => ?array   result of chainGetCertificate()
  *   'mode'        => 'blockchain' | 'database'
+ *   'engine'      => 'python' | 'php'   which verifier produced the answer
  * ]
  */
 function certVerifyString(string $s, ?array $dbRow = null): array
@@ -39,6 +41,7 @@ function certVerifyString(string $s, ?array $dbRow = null): array
         'state' => 'failed', 'reason' => '', 'fields' => null, 'hash' => null,
         'dataMatches' => null, 'chain' => null,
         'mode' => BLOCKCHAIN_ENABLED ? 'blockchain' : 'database',
+        'engine' => 'php',
     ];
 
     $fields = certStringParse($s);
@@ -68,6 +71,25 @@ function certVerifyString(string $s, ?array $dbRow = null): array
     }
 
     // ---- Blockchain check ------------------------------------------------------------------
+    // The Python verifier service (verifier/ folder) does this same check when it is running.
+    // PHP has already read the string above; verifierVerify() only accepts the service's answer
+    // if the service read it identically.
+    $engineMode = verifierMode();
+    if ($engineMode !== 'php') {
+        $py = verifierVerify($s);
+        if ($py['ok']) {
+            return $py['result'];
+        }
+        error_log('[verifier] ' . $py['error'] . ($engineMode === 'auto' ? ' - using the PHP check instead' : ''));
+        if ($engineMode === 'python') {
+            $out['state'] = 'unavailable';
+            $out['engine'] = 'none';
+            $out['reason'] = 'The verification service is not responding, so this certificate could not be confirmed right now. Please try again in a few minutes.';
+            return $out;
+        }
+        // 'auto': carry on with the built-in PHP check below.
+    }
+
     $chain = chainGetCertificate($fields['cert_id']);
     $out['chain'] = $chain;
 

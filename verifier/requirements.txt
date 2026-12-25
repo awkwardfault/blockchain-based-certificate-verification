@@ -1,0 +1,6 @@
+# Python packages for the certificate verifier service.
+# Needs Python 3.11 or newer.  Install with:  pip install -r requirements.txt
+# (start-all.bat does this for you the first time.)
+fastapi>=0.115,<1
+uvicorn>=0.30,<1
+web3>=7,<9

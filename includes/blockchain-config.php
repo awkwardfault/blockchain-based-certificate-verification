@@ -32,3 +32,15 @@ if (!defined('BLOCKCHAIN_RPC_TIMEOUT')) define('BLOCKCHAIN_RPC_TIMEOUT', 8);
 // Base URL for transaction links on a block explorer, e.g.
 // 'https://sepolia.etherscan.io/tx/'. Leave '' for a local chain (none exists).
 if (!defined('BLOCKCHAIN_EXPLORER_TX_URL')) define('BLOCKCHAIN_EXPLORER_TX_URL', '');
+
+// ---- Verification engine ------------------------------------------------------------------
+// Who answers "is this certificate genuine?" on the verify page:
+//   'auto'   - the Python verifier service (verifier/ folder) if it is running; if it is not,
+//              or its answer does not agree with PHP's own reading of the string, fall back to
+//              the built-in PHP check. Same rules either way. (recommended)
+//   'python' - Python only. If the service is down the page says "Could Not Verify Right Now".
+//   'php'    - the built-in PHP check only. The Python service is never contacted.
+if (!defined('VERIFIER_MODE')) define('VERIFIER_MODE', 'auto');
+
+// Where the Python service listens (start-all.bat starts it). Keep it on 127.0.0.1.
+if (!defined('VERIFIER_URL')) define('VERIFIER_URL', 'http://127.0.0.1:8000');

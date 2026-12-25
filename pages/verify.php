@@ -18,6 +18,21 @@ if ($certString === '' && $q !== '') {
   }
 }
 
+// Option 2 (compare with the paper): the visitor types the ID plus what else the paper says.
+// The ID is used exactly like a typed ID (the database only fetches the string); the typed
+// details are then compared with the data the BLOCKCHAIN confirmed.
+$cmpInput = [];
+$viaCompare = false;
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['cmp']) && is_array($_POST['cmp'])) {
+  foreach (['cert_id', 'name', 'student_id', 'program', 'cgpa', 'grad_year', 'check_code'] as $k) {
+    $cmpInput[$k] = isset($_POST['cmp'][$k]) && is_string($_POST['cmp'][$k]) ? substr($_POST['cmp'][$k], 0, 300) : '';
+  }
+  if ($certString === '' && $idGiven === '' && trim($cmpInput['cert_id']) !== '') {
+    $idGiven = trim(substr($cmpInput['cert_id'], 0, 60));
+    $viaCompare = true;
+  }
+}
+
 $dbRow = null;
 $notFound = false;
 if ($certString === '' && $idGiven !== '') {
@@ -38,13 +53,9 @@ $verified = $state === 'verified';
 $dataMatches = $result['dataMatches'] ?? null;
 $checkCode = $fields ? certCheckCode($certString) : '';
 
-// Comparison box: the visitor types what the PAPER says; we compare it with the verified data.
-$cmpInput = [];
+// Comparison: compare what the visitor typed from the PAPER with the verified data.
 $cmpResult = null;
-if ($verified && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['cmp']) && is_array($_POST['cmp'])) {
-  foreach (['cert_id', 'name', 'student_id', 'program', 'cgpa', 'grad_year', 'check_code'] as $k) {
-    $cmpInput[$k] = isset($_POST['cmp'][$k]) && is_string($_POST['cmp'][$k]) ? substr($_POST['cmp'][$k], 0, 300) : '';
-  }
+if ($verified && $cmpInput) {
   $cmpResult = certCompareFields($fields, $certString, $cmpInput);
 }
 
@@ -86,7 +97,7 @@ require_once __DIR__ . '/../includes/header.php';
     <!-- Search box -->
     <div
       style="background:var(--white);border-radius:var(--radius-lg);padding:2rem;border:1px solid var(--gray-200);margin-bottom:1.5rem">
-      <h3 style="font-size:1.05rem;margin-bottom:1rem">Enter Certificate ID</h3>
+      <h3 style="font-size:1.05rem;margin-bottom:1rem"><span style="color:var(--gray-400);font-weight:600">Option 1 &middot;</span> Enter the Certificate ID</h3>
       <form method="get" style="display:flex;gap:.6rem">
         <input type="text" name="q" class="form-control" placeholder="e.g. VU-2026-00042" value="<?= h($searchValue) ?>"
           required style="font-family:monospace">
@@ -96,6 +107,34 @@ require_once __DIR__ . '/../includes/header.php';
       <p style="font-size:.78rem;color:var(--gray-400);margin-top:.6rem">The easiest way is to scan the QR code printed on
         the certificate. You can also type its ID, or paste the full certificate string.</p>
     </div>
+
+    <?php if ($result === null): ?>
+      <!-- Option 2: compare with the paper -->
+      <?php $opt2 = ['cert_id' => 'Certificate ID *', 'name' => 'Student name', 'student_id' => 'Student ID',
+        'program' => 'Program', 'cgpa' => 'CGPA', 'grad_year' => 'Graduation year', 'check_code' => 'Check code']; ?>
+      <div
+        style="background:var(--white);border-radius:var(--radius-lg);padding:2rem;border:1px solid var(--gray-200);margin-bottom:1.5rem">
+        <h3 style="font-size:1.05rem;margin-bottom:.4rem"><span style="color:var(--gray-400);font-weight:600">Option 2 &middot;</span>
+          Compare with the paper certificate</h3>
+        <p style="font-size:.82rem;color:var(--gray-500);margin-bottom:1rem">No QR code? Type what is printed on the paper. We check the
+          certificate on the blockchain, then tell you whether each detail you typed matches. Only the Certificate ID is required;
+          leave out anything you don't want to check.</p>
+        <form method="post" action="">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem">
+            <?php foreach ($opt2 as $k => $lbl): ?>
+              <div>
+                <label style="font-size:.68rem;font-weight:700;text-transform:uppercase;color:var(--gray-400)"><?= h($lbl) ?></label>
+                <input type="text" name="cmp[<?= h($k) ?>]" value="<?= h($cmpInput[$k] ?? '') ?>" class="form-control"
+                  maxlength="300" autocomplete="off" <?= $k === 'cert_id' ? 'required placeholder="e.g. VU-2026-00042"' : '' ?>
+                  style="<?= in_array($k, ['cgpa', 'check_code', 'cert_id'], true) ? 'font-family:monospace;' : '' ?>">
+              </div>
+            <?php endforeach; ?>
+          </div>
+          <button type="submit" class="btn btn-primary" style="margin-top:1rem"><i data-feather="check-square" class="icon-xs"></i>
+            Verify and compare</button>
+        </form>
+      </div>
+    <?php endif; ?>
 
     <?php if ($notFound): ?>
       <!-- Not found -->
@@ -238,6 +277,9 @@ require_once __DIR__ . '/../includes/header.php';
             $cmpLabels = ['cert_id' => 'Certificate ID', 'name' => 'Student name', 'student_id' => 'Student ID',
               'program' => 'Program', 'cgpa' => 'CGPA', 'grad_year' => 'Graduation year', 'check_code' => 'Check code'];
             $cmpFilled = $cmpResult ? array_filter($cmpResult, fn($v) => $v !== null) : [];
+            if ($viaCompare) {
+              unset($cmpFilled['cert_id']);   // the ID was only used to find the certificate; it proves nothing about the paper
+            }
             $cmpBad = $cmpResult ? count(array_filter($cmpResult, fn($v) => $v === false)) : 0;
             ?>
             <form method="post" action="" style="padding:1rem;background:var(--gray-50);border-radius:var(--radius-sm);margin-bottom:1.5rem">

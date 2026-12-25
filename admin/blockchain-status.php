@@ -2,8 +2,10 @@
 $pageTitle = 'Blockchain Status';
 require_once __DIR__ . '/includes/admin-header.php';
 require_once __DIR__ . '/../includes/blockchain-chain.php';
+require_once __DIR__ . '/../includes/verifier-client.php';
 
 $s = chainStatus();
+$v = verifierStatus();
 
 /** One row of the status table. $ok: true = good, false = problem, null = just information. */
 function bcStatusRow(string $label, ?bool $ok, string $value): void
@@ -55,6 +57,15 @@ $allGood = $s['enabled'] && $s['reachable'] && $s['chain_id_ok'] && $s['contract
           }
           if ($s['owner']) {
             bcStatusRow('Contract owner wallet', null, $s['owner']);
+          }
+          // Which engine answers on the verify page, and (unless it is PHP-only) is the Python service up?
+          $engineText = ['auto' => 'Auto: Python service, with the built-in PHP check as backup',
+                         'python' => 'Python service only',
+                         'php' => 'Built-in PHP check only'][$v['mode']];
+          bcStatusRow('Verification engine', null, $engineText);
+          if ($v['mode'] !== 'php') {
+            bcStatusRow('Python service (' . $v['url'] . ')', $v['reachable'] ? true : ($v['mode'] === 'python' ? false : null),
+              $v['reachable'] ? 'Running, version ' . $v['version'] : 'Not running' . ($v['mode'] === 'auto' ? ' (the PHP check is being used instead)' : ''));
           }
           ?>
         </tbody>
