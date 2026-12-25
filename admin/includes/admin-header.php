@@ -54,6 +54,9 @@ $currentPage = basename($_SERVER['PHP_SELF']);
         <a href="certificates.php" class="admin-nav-link <?= $currentPage === 'certificates.php' ? 'active' : '' ?>">
           <i data-feather="award"></i> Certificates
         </a>
+        <a href="audit-log.php" class="admin-nav-link <?= $currentPage === 'audit-log.php' ? 'active' : '' ?>">
+          <i data-feather="clipboard"></i> Audit Log
+        </a>
 
         <div class="admin-nav-section">Content</div>
         <a href="posts.php" class="admin-nav-link <?= $currentPage === 'posts.php' ? 'active' : '' ?>">

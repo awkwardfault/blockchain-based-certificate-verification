@@ -37,6 +37,7 @@ $studentProfile = db_one("SELECT sp.*, d.name AS dept_name, p.name AS prog_name
       <div class="admin-nav-section">My Portal</div>
       <a href="dashboard.php"  class="admin-nav-link <?= $currentPage==='dashboard.php'?'active':'' ?>"><i data-feather="grid"></i> Dashboard</a>
       <a href="profile.php"    class="admin-nav-link <?= $currentPage==='profile.php'?'active':'' ?>"><i data-feather="user"></i> My Profile</a>
+      <a href="certificates.php" class="admin-nav-link <?= $currentPage==='certificates.php'?'active':'' ?>"><i data-feather="award"></i> My Certificates</a>
 
       <div class="admin-nav-section">Campus</div>
       <a href="lost-found.php" class="admin-nav-link <?= $currentPage==='lost-found.php'?'active':'' ?>"><i data-feather="search"></i> Lost & Found</a>

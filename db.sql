@@ -28,9 +28,6 @@ CREATE TABLE IF NOT EXISTS departments (
 );
 
 -- ── Users & Authentication ──────────────────────────────────
--- (includes department_id / employee_id / phone from the start —
---  these were bolted on later via ALTER in migrate_v3.sql,
---  now baked into the base definition instead)
 CREATE TABLE IF NOT EXISTS users (
     id            INT AUTO_INCREMENT PRIMARY KEY,
     full_name     VARCHAR(120) NOT NULL,
@@ -174,9 +171,6 @@ CREATE TABLE IF NOT EXISTS stats (
 
 -- ============================================================
 -- 3. STUDENT PORTAL
--- (includes attachment / is_locked columns from the start —
---  these were bolted on later via ALTER in migrate_v3.sql,
---  now baked into the base definition instead)
 -- ============================================================
 
 -- ── Notice Board ────────────────────────────────────────────
@@ -218,8 +212,6 @@ CREATE TABLE IF NOT EXISTS lost_found (
 );
 
 -- ── Student Profiles ────────────────────────────────────────
--- (students authenticate via the main `users` table, role='student';
---  this holds the extra academic profile fields)
 CREATE TABLE IF NOT EXISTS student_profiles (
     user_id       INT PRIMARY KEY,
     student_id    VARCHAR(40) UNIQUE NOT NULL,
@@ -236,8 +228,6 @@ CREATE TABLE IF NOT EXISTS student_profiles (
 
 -- ============================================================
 -- 4. SEED DATA
--- (all INSERT IGNORE — safe to re-run, skips rows that
---  already exist by unique key)
 -- ============================================================
 
 -- ── Site settings (branding / theme) ─────────────────────────
@@ -347,8 +337,6 @@ INSERT IGNORE INTO notices (id, title, content, category, priority, is_published
 (5, 'Online Payment System Launched for Tuition Fees', 'Students can now pay tuition fees online through the VU payment portal. Accepted methods: bKash, Nagad, Rocket, and all major credit/debit cards. Visit accounts.varendra.edu.bd for details.', 'administrative', 'normal', 1, 1);
 
 -- ── Users (admin / demo accounts) ──────────────────────────────
--- NOTE: all seeded accounts below share the password "admin123".
--- Rotate or delete these before any real / production deployment.
 INSERT IGNORE INTO users (full_name, email, password, role) VALUES
 ('Admin User', 'admin@varendra.edu.bd', '$2b$12$xjL4/rMPHeHv9SYQLYMpO.lqNglY1U4R5BovFz3419QGLbuOBOJaC', 'admin'),
 ('Sakie',       'sakie',                '$2b$12$HejfdCT2v/JHIXyG/f9Vr.TGnTKS0OLz2sUT52.J3HeULkK5nGryK', 'admin'),
@@ -360,13 +348,12 @@ SET password = '$2b$12$xjL4/rMPHeHv9SYQLYMpO.lqNglY1U4R5BovFz3419QGLbuOBOJaC'
 WHERE email = 'admin@varendra.edu.bd'
   AND password NOT LIKE '$2%';
 
--- Demo faculty accounts (with department_id, since that column now
--- exists on `users` from the start rather than via a later ALTER)
+-- Demo faculty accounts
 INSERT IGNORE INTO users (full_name, email, password, role, department_id) VALUES
 ('Dr. Tanzila Hossain (Demo)',   'tanzila.demo@varendra.edu.bd', '$2b$12$xjL4/rMPHeHv9SYQLYMpO.lqNglY1U4R5BovFz3419QGLbuOBOJaC', 'faculty', 1),
 ('Prof. Dr. Nasrin Akter (Demo)','nasrin.demo@varendra.edu.bd',  '$2b$12$xjL4/rMPHeHv9SYQLYMpO.lqNglY1U4R5BovFz3419QGLbuOBOJaC', 'faculty', 2);
 
--- Demo student accounts (with department_id)
+-- Demo student accounts
 INSERT IGNORE INTO users (full_name, email, password, role, department_id) VALUES
 ('Farhan Ahmed (Demo)',   '221101001@vu.edu.bd', '$2b$12$xjL4/rMPHeHv9SYQLYMpO.lqNglY1U4R5BovFz3419QGLbuOBOJaC', 'student', 1),
 ('Sabrina Sultana (Demo)','221202001@vu.edu.bd', '$2b$12$xjL4/rMPHeHv9SYQLYMpO.lqNglY1U4R5BovFz3419QGLbuOBOJaC', 'student', 2);
@@ -388,11 +375,86 @@ CREATE TABLE IF NOT EXISTS certificates (
     issued_by         INT,                                -- admin user_id who issued it
     issued_at         DATETIME DEFAULT CURRENT_TIMESTAMP,
     revoked_at        DATETIME DEFAULT NULL,
-    verify_code VARCHAR(255),
+    verify_code       VARCHAR(255),
+    cert_hash         CHAR(64) DEFAULT NULL,              -- SHA-256 of the certificate's core fields, for tamper detection
+    tx_hash           VARCHAR(66) DEFAULT NULL,           -- Ethereum/Ganache tx hash (0x + 64 hex) for registration
+    anchored_at       DATETIME DEFAULT NULL,              -- when the registration tx was confirmed and recorded
+    revoke_tx_hash    VARCHAR(66) DEFAULT NULL,           -- Ethereum/Ganache tx hash (0x + 64 hex) for revocation
     FOREIGN KEY (student_id)    REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE SET NULL,
     FOREIGN KEY (program_id)    REFERENCES programs(id) ON DELETE SET NULL,
     FOREIGN KEY (issued_by)     REFERENCES users(id) ON DELETE SET NULL
+);
+
+-- Idempotent column adds for existing databases created before these features —
+-- CREATE TABLE IF NOT EXISTS above won't touch a table that already exists, so
+-- each block checks information_schema and adds the column if it isn't there.
+SET @cert_hash_exists = (
+    SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'certificates' AND COLUMN_NAME = 'cert_hash'
+);
+SET @add_cert_hash_sql = IF(
+    @cert_hash_exists = 0,
+    'ALTER TABLE certificates ADD COLUMN cert_hash CHAR(64) DEFAULT NULL AFTER verify_code',
+    'SELECT 1'
+);
+PREPARE add_cert_hash_stmt FROM @add_cert_hash_sql;
+EXECUTE add_cert_hash_stmt;
+DEALLOCATE PREPARE add_cert_hash_stmt;
+
+SET @tx_hash_exists = (
+    SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'certificates' AND COLUMN_NAME = 'tx_hash'
+);
+SET @add_tx_hash_sql = IF(
+    @tx_hash_exists = 0,
+    'ALTER TABLE certificates ADD COLUMN tx_hash VARCHAR(66) DEFAULT NULL AFTER cert_hash',
+    'SELECT 1'
+);
+PREPARE add_tx_hash_stmt FROM @add_tx_hash_sql;
+EXECUTE add_tx_hash_stmt;
+DEALLOCATE PREPARE add_tx_hash_stmt;
+
+SET @anchored_at_exists = (
+    SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'certificates' AND COLUMN_NAME = 'anchored_at'
+);
+SET @add_anchored_at_sql = IF(
+    @anchored_at_exists = 0,
+    'ALTER TABLE certificates ADD COLUMN anchored_at DATETIME DEFAULT NULL AFTER tx_hash',
+    'SELECT 1'
+);
+PREPARE add_anchored_at_stmt FROM @add_anchored_at_sql;
+EXECUTE add_anchored_at_stmt;
+DEALLOCATE PREPARE add_anchored_at_stmt;
+
+SET @revoke_tx_hash_exists = (
+    SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'certificates' AND COLUMN_NAME = 'revoke_tx_hash'
+);
+SET @add_revoke_tx_hash_sql = IF(
+    @revoke_tx_hash_exists = 0,
+    'ALTER TABLE certificates ADD COLUMN revoke_tx_hash VARCHAR(66) DEFAULT NULL AFTER anchored_at',
+    'SELECT 1'
+);
+PREPARE add_revoke_tx_hash_stmt FROM @add_revoke_tx_hash_sql;
+EXECUTE add_revoke_tx_hash_stmt;
+DEALLOCATE PREPARE add_revoke_tx_hash_stmt;
+
+-- ── Audit log (who did what to which certificate) ───────────
+CREATE TABLE IF NOT EXISTS audit_log (
+    id          INT AUTO_INCREMENT PRIMARY KEY,
+    created_at  DATETIME DEFAULT CURRENT_TIMESTAMP,
+    actor_id    INT NULL,                 -- admin user id (no foreign key on purpose: the history must outlive the user)
+    actor_name  VARCHAR(120) NULL,
+    action      VARCHAR(40) NOT NULL,     -- created / registered / revoked_chain / revoked_db / deleted / issue_refused
+    cert_id     VARCHAR(40) NULL,
+    details     VARCHAR(500) NULL,
+    tx_hash     VARCHAR(66) NULL,
+    ip          VARCHAR(45) NULL,
+    INDEX idx_audit_created (created_at),
+    INDEX idx_audit_cert (cert_id),
+    INDEX idx_audit_action (action)
 );
 
 -- Done!
